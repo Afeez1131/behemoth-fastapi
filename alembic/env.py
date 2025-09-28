@@ -8,12 +8,16 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from app.core.settings import get_settings
 
-settings = get_settings()
+from app.core.database import DBBase as Base
 
+
+settings = get_settings()
+DB_URL = settings.DATABASE_URL
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.POSTGRES_DATABASE_URL)
+config.set_main_option("sqlalchemy.url", DB_URL)
+# config.set_main_option("sqlalchemy.url", settings.POSTGRES_DATABASE_URL)
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
@@ -21,7 +25,12 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
-target_metadata = None
+# target_metadata = None
+from app.models.user import User
+from app.models.event import Event
+from app.models.task import Task
+
+target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:

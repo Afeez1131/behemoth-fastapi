@@ -1,406 +1,184 @@
-# 🚀 Behemoth FastAPI
+# Behemoth Event Management API
 
-A powerful, scalable template to kickstart your backend projects. Includes FastAPI with Docker integration, JWT authentication, optional Logfire instrumentation, and PEP-582-based dependency management via Astral's `uv`.
+Behemoth Event Management API is a **FastAPI-based system** that provides event and task management with **JWT authentication**, **role-based access (User & Admin)**, and built-in **rate limiting**.
 
-Inspired by [Radoslav Georgiev's Django Structure for Scale lecture](https://youtu.be/yG3ZdxBb1oo?si=D6A9dHyhKb_Kf-J7) and my own experience, this template offers a structured approach to building scalable web applications.
-
-## 📑 Table of Contents
-
-* [✨ Features](#-features)
-* [📁 Project Structure](#-project-structure)
-* [💡 Getting Started](#-getting-started)
-* [🛠️ Using auto-module.py](#️-using-auto-modulepy)
-* [🔐 JWT Auth & Security](#-jwt-auth--security)
-* [🎗 License](#-license)
-* [🚀 Deploy](#-deploy)
-* [🤝 Contribute to the Project](#-contribute-to-the-project)
-* [📬 Contact](#-contact)
-
-## ✨ Features
-
-* **FastAPI** template with JWT authentication and Alembic migrations.
-* **Docker** & **docker-compose** configs for zero-friction container development.
-* **Astral `uv`** for dependency installation and script execution (no manual `venv` activation).
-* **Logfire auto-instrumentation**: set `LOGFIRE_TOKEN` in your environment and the app will automatically send logs to [Pydantic Logfire](https://logfire.pydantic.dev/docs/).
-* **Modular structure** inspired by scaling best practices.
-* **Optional `uvloop`** integration for improved asyncio performance (Linux/macOS only).
-
-## 📁 Project Structure
-
-```plaintext
-.vscode/
-alembic/
-app/
-  author/
-    routes/
-      __init__.py
-      base.py
-    schemas/
-      __init__.py
-      base.py
-      create.py
-      edit.py
-      response.py
-    annotations.py
-    apis.py
-    crud.py
-    exceptions.py
-    formatters.py
-    models.py
-    selectors.py
-    services.py
-  common/
-    annotations.py
-    auth.py
-    crud.py
-    dependencies.py
-    exceptions.py
-    paginators.py
-    schemas.py
-    security.py
-    types.py
-    utils.py
-  core/
-    database.py
-    handlers.py
-    settings.py
-    tags.py
-  external/
-    main.py
-tests/
-.env_sample
-.flake8
-.gitignore
-.pylintrc
-.python-version
-alembic.ini
-auto-module.py
-docker-compose.yml
-Dockerfile
-LICENSE
-pyproject.toml
-pytest.ini
-railway.toml
-README.md
-requirements.txt
-start.sh
-uv.lock
-```
+---
 
 ## 💡 Getting Started
 
 ### Prerequisites
 
-* Docker & Docker Compose (optional)
-* [`uv`](https://docs.astral.sh/uv/) installed globally
+* [**uv**](https://docs.astral.sh/uv/) installed globally
+* (Optional, macOS/Linux only) [**uvloop**](https://github.com/MagicStack/uvloop) for faster event loop handling
 
-### 1. Clone the repository
+  ```bash
+  uv add uvloop
+  ```
+
+---
+
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/GrandGaleTechnologies/behemoth-fastapi
 cd behemoth-fastapi
 ```
 
-### 2. Install dependencies
+---
 
-#### Using `uv` (recommended)
+### 2. Install Dependencies
 
 ```bash
-# Optional: add uvloop (doesnt work well on windows)
-uv add uvloop
 uv venv
+uv pip install -r requirements.txt
 ```
 
-### 3. Environment variables
+---
 
-Copy `.env_sample` to `.env` and set values. If provided, `LOGFIRE_TOKEN` will enable Pydantic Logfire logging. check [this](https://logfire.pydantic.dev/docs/how-to-guides/create-write-tokens/) on how to get your logfire token
+### 3. Configure Environment Variables
 
-### 4. Initialize the database
+Copy `.env_sample` → `.env` and set your values.
+
+If you provide a `LOGFIRE_TOKEN`, [Pydantic Logfire](https://logfire.pydantic.dev/docs/how-to-guides/create-write-tokens/) will be enabled for advanced logging.
+
+---
+
+### 4. Database Configuration
+
+Behemoth supports **both SQLite (default)** and **PostgreSQL**.
+Choose the database engine in your `.env` file:
+
+#### SQLite (default)
+
+```env
+USE_PSQL=false
+DATABASE_URL=sqlite+aiosqlite:///./behemoth_events.db
+```
+
+#### PostgreSQL
+
+```env
+USE_PSQL=true
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=behemoth_db
+DB_USER=behemoth
+DB_PASSWORD=behemoth1234
+```
+
+👉 When `USE_PSQL=true`, the startup script will:
+
+* Wait for PostgreSQL to be ready
+* Create the role (if missing)
+* Create the database (if missing)
+* Run migrations
+
+---
+
+### 5. Run the Startup Script
+
+The script will:
+
+* Create the database
+* Run Alembic migrations
+* Start the FastAPI server
 
 ```bash
-# With uv
-uv run alembic upgrade head
+bash start.sh
 ```
 
-### 5. Start the application
+Server will be available at: **[http://localhost:3000](http://localhost:3000)**
 
-#### Development mode
+---
 
-```bash
-uv run fastapi dev
-```
+## Authentication Example
 
-#### Production mode
-
-```bash
-uv run fastapi run
-```
-
-## 🛠️ Using auto-module.py
-
-This script automates creation of new FastAPI modules with a consistent folder layout:
-
-```bash
-app/
-└── ModuleName/
-    ├── routes/__init__.py
-    ├── routes/base.py
-    ├── schemas/base.py
-    ├── schemas/create.py
-    ├── schemas/edit.py
-    ├── schemas/response.py
-    ├── apis.py
-    ├── models.py
-    ├── services.py
-    ├── selectors.py
-    ├── exceptions.py
-    └── formatters.py
-```
-
-### To create a new module:
-
-```bash
-uv run auto-module.py
-```
-
-Follow the prompts to specify the module name.
-
-## 🔐 JWT Auth & Security
-
-### JWT Authentication
-
-* Implemented in `common/auth.py` and `common/security.py`
-* Leverages FastAPI's `Depends` and reusable `get_current_user()` function
-* Tokens include expiration and are signed using a secret key in `.env`
-
-### Secure Endpoints
-
-To protect a route:
+Protecting a route with JWT:
 
 ```python
 from common.dependencies import get_current_user
+from fastapi import Depends
 
 @app.get("/secure-data")
 def secure_data(user: User = Depends(get_current_user)):
     return {"message": f"Hello, {user.username}!"}
 ```
 
-### Auth Flow Overview
-
-1. User logs in via `/login` endpoint → receives JWT access token
-2. Frontend stores token (e.g., in localStorage or Authorization header)
-3. Token is sent with each protected request
-4. Backend validates token and grants access
+---
 
 ## Rate Limiting
 
-This project uses Redis-based rate limiting through `fastapi-limiter`. By default, it allows 3 requests per second per endpoint.
+This project uses **Redis-based rate limiting** via `fastapi-limiter`.
+By default: **100 requests / 3600 seconds per endpoint**.
 
-### Redis Setup with Docker (Single Container)
+### Redis Setup (macOS/Linux)
 
-You can run Redis directly as a standalone container:
-
-```bash
-docker run -d \
-  --name behemoth-redis \
-  -p 6379:6379 \
-  -v redis_data:/data \
-  redis:latest
-```
-
-This will:
-
-* Run Redis in detached mode (`-d`)
-* Name the container `behemoth-redis`
-* Expose Redis on port `6379`
-* Persist data in a Docker-managed volume (`redis_data`)
-
-### Verify Redis is Running
+Start Redis:
 
 ```bash
-docker exec -it behemoth-redis redis-cli ping
+brew install redis
+brew services start redis
 ```
 
-You should see `PONG` as the response.
+Verify:
+
+```bash
+redis-cli ping
+# Output: PONG
+```
 
 ---
 
 ### Environment Configuration
 
-Update your `.env` file with the Redis container URL (since it’s exposed on localhost):
+In your `.env` file:
 
 ```env
 REDIS_BROKER_URL=redis://localhost:6379/0
+REQ_RATE=100         # Number of requests allowed
+REQ_RATE_TIME=3600   # Time window in seconds
 ```
 
 ---
 
 ### Testing Rate Limits
 
-1. **Swagger UI**
+**Swagger UI**
 
-   * Navigate to `http://localhost:8000`
-   * Make multiple rapid requests to any endpoint
-   * After 3 requests within 1 second, you’ll receive a **429 Too Many Requests**
+* Visit: [http://localhost:3000](http://localhost:3000)
+* Make multiple rapid requests to any endpoint
+* After exceeding the rate limit, you’ll get **429 Too Many Requests**
 
-2. **Curl**
+**Curl**
 
 ```bash
-for i in {1..4}; do curl http://localhost:8000/health; done
+for i in {1..101}; do 
+    echo "=== Login Attempt $i ==="
+    curl -v -X POST http://localhost:3000/api/auth/login \
+         -H "Content-Type: application/json" \
+         -d '{"username":"admin","password":"admin123"}'
+    echo -e "\n"
+done
+```
+![Rate limit](https://i.imgur.com/0DgJVO7.png)
+
+## PS: To delete rate limit on redis; 
+```bash 
+redis-cli KEYS "fastapi-limiter*" | xargs redis-cli DEL
 ```
 
 ---
 
-### Monitoring Redis
+## 🧪 Running Tests
+
+Run all tests:
 
 ```bash
-docker exec -it behemoth-redis redis-cli monitor
+pytest tests/ -v
 ```
 
----
-
-### Troubleshooting
-
-If Redis connection fails:
-
-1. Check container status:
+Run a single test:
 
 ```bash
-docker ps -f name=behemoth-redis
+pytest tests/test_events.py -v
 ```
-
-2. View logs:
-
-```bash
-docker logs behemoth-redis
-```
-
-3. Restart Redis:
-
-```bash
-docker restart behemoth-redis
-```
-
-### Environment Configuration
-
-Update your `.env` file with the Redis container URL:
-```env
-REDIS_BROKER_URL=redis://redis:6379/0
-```
-
-### Rate Limiting Configuration
-
-Rate limiting is configured in `app/main.py`:
-```python
-REQ_RATE = 3        # Number of requests allowed
-REQ_RATE_TIME = 1   # Time window in seconds
-```
-
-This means each endpoint allows 3 requests per second. After exceeding this limit, requests will receive a 429 (Too Many Requests) response.
-
-### Testing Rate Limits
-
-1. **Swagger UI**:
-   - Navigate to `http://localhost:8000`
-   - Make multiple rapid requests to any endpoint
-   - After 3 requests within 1 second, you'll receive a 429 response
-
-2. **Using Docker CLI**:
-```powershell
-# Make multiple requests quickly
-for ($i = 1; $i -le 4; $i++) {
-    docker-compose exec api curl http://localhost:8000/health
-}
-```
-
-### Monitoring Rate Limits
-
-Monitor Redis rate limiting in real-time:
-```powershell
-docker-compose exec redis redis-cli monitor
-```
-
-### Troubleshooting
-
-If Redis connection fails:
-1. Check Redis container status:
-```powershell
-docker-compose ps redis
-```
-
-2. View Redis logs:
-```powershell
-docker-compose logs redis
-```
-
-3. Verify Redis network connectivity:
-```powershell
-docker-compose exec api ping redis
-```
-
-4. Check Redis container health:
-```powershell
-docker inspect -f '{{.State.Health.Status}}' behemoth-fastapi-redis-1
-```
-
-5. Restart Redis
-
-## Pre-commit Setup
-
-This project uses pre-commit hooks to ensure code quality. The hooks include Ruff for linting and formatting, and Flake8 for additional code style checks.
-
-### Installation
-
-1. Install pre-commit:
-```bash
-uv add --dev pre-commit
-```
-
-2. Install the pre-commit hooks:
-```bash
-pre-commit install
-```
-
-### Usage
-
-- The hooks will run automatically on `git commit`
-- To manually run the hooks on all files:
-```bash
-pre-commit run --all-files
-```
-
-- To run specific hooks:
-```bash
-pre-commit run ruff --all-files
-pre-commit run flake8 --all-files
-```
-
-### Configuration
-
-Pre-commit configuration is stored in `.pre-commit-config.yaml` and includes:
-- Ruff for linting and formatting
-- Flake8 for additional code style checks
-
-## 🎗 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🚀 Deploy
-
-Deploy this template on Railway:
-
-[![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/template/CtmI_O?referralCode=e77QIa)
-
-## 🤝 Contribute to the Project
-
-Contributions are welcome! Fork the repo, create a branch, and submit a PR. Engage in discussions for ideas and improvements.
-
-## 📬 Contact
-
-* **Name:** GrandGale Technologies
-* **Email:** [angobello0@gmail.com](mailto:angobello0@gmail.com)
-* **GitHub:** [https://github.com/GrandGaleTechnologies](https://github.com/GrandGaleTechnologies)
-* **LinkedIn:** [https://linkedin.com/in/angobello0](https://linkedin.com/in/angobello0)
-* **Upwork:** [https://www.upwork.com/freelancers/\~01bb1007bf8311388a](https://www.upwork.com/freelancers/~01bb1007bf8311388a)
-* **Instagram:** [https://www.instagram.com/bello\_ango0/](https://www.instagram.com/grandgale_technologies0/)
-

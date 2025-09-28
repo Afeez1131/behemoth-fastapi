@@ -12,6 +12,9 @@ from fastapi_limiter import FastAPILimiter
 from fastapi_limiter.depends import RateLimiter
 from secure import Secure
 from sqlalchemy.orm import Session
+from app.models import user, task, event
+
+from app.routers import auth, tasks, events
 
 from app.common.dependencies import get_session
 from app.common.exceptions import (
@@ -35,43 +38,55 @@ tags = RouteTags()
 settings = get_settings()
 secure_headers = Secure.with_default_headers()
 # constants
-REQ_RATE = 3  # Number of requests
-REQ_RATE_TIME = 1  # Number of seconds
 
+REQ_RATE = settings.REQ_RATE # Number of requests
+REQ_RATE_TIME = settings.REQ_RATE_TIME # Number of seconds
 
 # Lifespan (startup, shutdown)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """This is the startup and shutdown code for the FastAPI application."""
-    # Startup code
     print("Starting Server...")
-
-    # Bigger Threadpool i.e you send a bunch of requests it will handle a max of 1000 at a time, the default is 40 # pylint: disable=line-too-long
-    limiter = to_thread.current_default_thread_limiter()
-    limiter.total_tokens = 1000
 
     print("Setting up rate limiter")
     redis_connection = redis.from_url(
-        settings.REDIS_BROKER_URL, encoding="utf-8", decode_responses=True
+        settings.REDIS_BROKER_URL,
+        encoding="utf-8",
+        decode_responses=True
     )
     await FastAPILimiter.init(redis_connection)
 
-    # Shutdown Code
     yield
     print("Shutting Down Server...")
 
 
 app = FastAPI(
-    title="Behemoth FastAPI",
+    title="Behemoth Event Management API",
     lifespan=lifespan,
     default_response_class=ORJSONResponse,
-    docs_url="/" if settings.DEBUG else None,
+    dependencies=[Depends(RateLimiter(times=REQ_RATE, seconds=REQ_RATE_TIME))],
+    docs_url="/docs",
+    redoc_url="/redoc",
     contact={
         "name": "GrandGale Technologies",
         "url": "https://github.com/GrandGaleTechnologies",
         "email": "contact@grandgale.tech",
     },
 )
+
+
+app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
+app.include_router(events.router, prefix="/api/events", tags=["Events"])
+app.include_router(tasks.router, prefix="/api/tasks", tags=["Tasks"])
+
+@app.get("/")
+async def root():
+    return {"message": "Event Management API", "docs": "/docs"}
+
+# Healthcheck
+@app.get("/health", include_in_schema=False)
+async def health(_: Session = Depends(get_session)):
+    """App Healthcheck"""
+    return {"status": "Ok!"}
 
 # Allowed Origins
 origins = ["*"]
@@ -89,44 +104,9 @@ app.add_middleware(
     minimum_size=5000,  # Minimum size of the response before it is compressed in bytes
 )
 
-
-@app.middleware("http")
-async def add_security_headers(request, call_next):
-    """
-    Middle wire for adding security headers
-    """
-    response = await call_next(request)
-    await secure_headers.set_headers_async(response)
-    return response
-
-
 # Exception Handlers
 app.add_exception_handler(Exception, base_exception_handler)
 app.add_exception_handler(RequestValidationError, request_validation_exception_handler)  # type: ignore
 app.add_exception_handler(InternalServerError, internal_server_error_exception_handler)  # type: ignore
 app.add_exception_handler(BadGatewayError, bad_gateway_error_exception_handler)  # type: ignore
 app.add_exception_handler(CustomHTTPException, custom_http_exception_handler)  # type: ignore
-
-
-# Logfire Config
-if settings.LOGFIRE_TOKEN:
-    logfire.configure(
-        token=settings.LOGFIRE_TOKEN, environment="dev" if settings.DEBUG else "prod"
-    )
-    logfire.instrument_fastapi(app)
-    logfire.instrument_asyncpg()
-
-
-# Healthcheck
-@app.get("/health", include_in_schema=False)
-async def health(_: Session = Depends(get_session)):
-    """App Healthcheck"""
-    return {"status": "Ok!"}
-
-
-# Routers
-app.include_router(
-    sample_router,
-    tags=[tags.SAMPLE],
-    dependencies=[Depends(RateLimiter(times=REQ_RATE, seconds=REQ_RATE_TIME))],
-)
